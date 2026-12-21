@@ -30,7 +30,7 @@ export class GameEngine {
       throw error;
     }
 
-    this.renderer.setPixelRatio(Math.min(globalThis.window?.devicePixelRatio || 1, 2));
+    this.renderer.setPixelRatio(Math.min(globalThis.window?.devicePixelRatio || 1, 1.5));
     this.renderer.setSize(mount.clientWidth || globalThis.window?.innerWidth || 1, mount.clientHeight || globalThis.window?.innerHeight || 1);
     this.renderer.outputColorSpace = THREE.SRGBColorSpace;
     this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
@@ -66,24 +66,27 @@ export class GameEngine {
 
   renderFrame(timestamp) {
     if (!this.running || this.disposed) return;
-    const delta = this.previousFrameTime === 0 ? 0 : Math.min((timestamp - this.previousFrameTime) / 1000, 0.05);
+    const frameDelta = this.previousFrameTime === 0 ? 0 : (timestamp - this.previousFrameTime) / 1000;
+    const delta = Math.min(frameDelta, 0.05);
     this.previousFrameTime = timestamp;
     this.elapsed += delta;
 
-    if (delta > 0) {
-      this.playerController.update(delta);
-      const frame = { delta, elapsed: this.elapsed, deltaTime: delta, elapsedTime: this.elapsed };
-      for (const callback of [...this.updateCallbacks]) {
-        try {
+    try {
+      if (delta > 0) {
+        this.playerController.update(delta);
+        const frame = { delta, frameDelta, elapsed: this.elapsed, deltaTime: delta, elapsedTime: this.elapsed };
+        for (const callback of [...this.updateCallbacks]) {
           callback(frame);
-        } catch (error) {
-          this.onError(error);
+          if (!this.running || this.disposed) return;
         }
       }
-    }
 
-    this.renderer.render(this.scene, this.camera);
-    this.frameId = globalThis.requestAnimationFrame(this.renderFrame);
+      this.renderer.render(this.scene, this.camera);
+      this.frameId = globalThis.requestAnimationFrame(this.renderFrame);
+    } catch (error) {
+      this.stop();
+      this.onError(error);
+    }
   }
 
   handleResize() {
@@ -92,7 +95,7 @@ export class GameEngine {
     const height = this.mount.clientHeight || globalThis.window?.innerHeight || 1;
     this.camera.aspect = width / height;
     this.camera.updateProjectionMatrix();
-    this.renderer.setPixelRatio(Math.min(globalThis.window?.devicePixelRatio || 1, 2));
+    this.renderer.setPixelRatio(Math.min(globalThis.window?.devicePixelRatio || 1, 1.5));
     this.renderer.setSize(width, height, false);
   }
 
@@ -115,21 +118,24 @@ export class GameEngine {
     this.playerController.dispose();
     this.updateCallbacks.clear();
 
+    const resources = new Set();
     this.scene.traverse((object) => {
-      if (object.geometry) object.geometry.dispose();
-      if (object.material) {
-        const materials = Array.isArray(object.material) ? object.material : [object.material];
-        for (const material of materials) {
-          for (const value of Object.values(material)) {
-            if (value?.isTexture) value.dispose();
-          }
-          material.dispose();
+      if (object.geometry) resources.add(object.geometry);
+      if (object.shadow) resources.add(object.shadow);
+      const materials = Array.isArray(object.material) ? object.material : [object.material];
+      for (const material of materials) {
+        if (!material || resources.has(material)) continue;
+        for (const value of Object.values(material)) {
+          if (value?.isTexture) resources.add(value);
         }
+        resources.add(material);
       }
     });
+    for (const resource of resources) resource.dispose();
 
     this.scene.clear();
     this.renderer.dispose();
+    this.renderer.forceContextLoss();
     this.renderer.domElement.remove();
   }
 }

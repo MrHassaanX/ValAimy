@@ -4,21 +4,21 @@ export class ShootingSystem {
     this.onFire = onFire;
     this.profile = null;
     this.triggerDown = false;
-    this.semiShotPending = false;
+    this.shotPending = false;
     this.cooldown = 0;
   }
 
   setWeapon(profile) {
     this.profile = profile;
     this.triggerDown = false;
-    this.semiShotPending = false;
+    this.shotPending = false;
     this.cooldown = 0;
   }
 
   setTrigger(value) {
     const pressed = Boolean(value);
-    if (pressed && !this.triggerDown && this.profile?.fireMode === 'semi-automatic') {
-      this.semiShotPending = true;
+    if (pressed && !this.triggerDown) {
+      this.shotPending = true;
     }
     this.triggerDown = pressed;
   }
@@ -29,9 +29,9 @@ export class ShootingSystem {
     const automatic = this.profile.fireMode === 'automatic';
     let shots = 0;
 
-    while ((automatic ? this.triggerDown : this.semiShotPending) && this.cooldown <= 0 && shots < 32) {
+    while ((this.shotPending || (automatic && this.triggerDown)) && this.cooldown <= 0 && shots < 32) {
       if (!canFire() || !this.onFire()) break;
-      if (!automatic) this.semiShotPending = false;
+      this.shotPending = false;
       this.cooldown += 60 / this.profile.fireRate;
       shots += 1;
     }
@@ -40,9 +40,13 @@ export class ShootingSystem {
     return shots;
   }
 
-  reset() {
+  cancelTrigger() {
     this.triggerDown = false;
-    this.semiShotPending = false;
+    this.shotPending = false;
+  }
+
+  reset() {
+    this.cancelTrigger();
     this.cooldown = 0;
   }
 }

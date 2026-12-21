@@ -1,60 +1,240 @@
 import { GameEngine } from './core/GameEngine.js';
+import { TrainingModeManager } from './modes/TrainingModeManager.js';
+import { TargetManager } from './targets/TargetManager.js';
+import { WeaponController } from './weapons/WeaponController.js';
+import { listWeaponProfiles } from './weapons/weaponRegistry.js';
+import { StatsTracker } from './stats/StatsTracker.js';
+import { loadSettings, saveSettings, saveResult, getPersonalBest } from './storage/LocalStorage.js';
+import { createUI } from './ui/UIController.js';
+import { MODES, modeName } from './ui/MenuView.js';
+import { normalizePreferences } from './ui/SettingsView.js';
 import './styles/tailwind.css';
 
-const app = document.querySelector('#app');
+const ROUND_MS = 30_000;
+const TARGET_RADII = { practice: 0.45, flick: 0.37, tracking: 0.55, spray: 1.42, burst: 0.52 };
 
-app.innerHTML = `
-  <main class="relative min-h-screen overflow-hidden bg-[#080b12] text-slate-100">
-    <div id="arena" class="absolute inset-0"></div>
-    <div class="pointer-events-none absolute inset-0 bg-[radial-gradient(ellipse_at_center,transparent_25%,rgba(5,8,14,.58)_100%)]"></div>
-    <div class="pointer-events-none absolute inset-0 bg-gradient-to-b from-[#080b12]/70 via-transparent to-[#080b12]/80"></div>
-    <header class="pointer-events-none absolute inset-x-0 top-0 z-10 flex items-start justify-between p-5 sm:p-8">
-      <div><p class="text-[10px] font-bold tracking-[0.45em] text-cyan-300">VAL / AIM</p><p class="mt-1 text-[10px] tracking-[0.25em] text-slate-500">TACTICAL TRAINING SYSTEM</p></div>
-      <div class="text-right"><p class="text-[10px] font-semibold tracking-[0.32em] text-slate-400">RANGE 01</p><p class="mt-1 flex items-center justify-end gap-2 text-[10px] tracking-[0.18em] text-emerald-300"><span class="h-1.5 w-1.5 rounded-full bg-emerald-400 shadow-[0_0_12px_#34d399]"></span> SYSTEM ONLINE</p></div>
-    </header>
-    <div class="pointer-events-none absolute left-1/2 top-1/2 z-10 h-5 w-5 -translate-x-1/2 -translate-y-1/2" aria-hidden="true">
-      <span class="absolute left-1/2 top-0 h-1.5 w-px -translate-x-1/2 bg-cyan-200 shadow-[0_0_7px_#67e8f9]"></span><span class="absolute bottom-0 left-1/2 h-1.5 w-px -translate-x-1/2 bg-cyan-200 shadow-[0_0_7px_#67e8f9]"></span><span class="absolute left-0 top-1/2 h-px w-1.5 -translate-y-1/2 bg-cyan-200 shadow-[0_0_7px_#67e8f9]"></span><span class="absolute right-0 top-1/2 h-px w-1.5 -translate-y-1/2 bg-cyan-200 shadow-[0_0_7px_#67e8f9]"></span><span class="absolute left-1/2 top-1/2 h-0.5 w-0.5 -translate-x-1/2 -translate-y-1/2 rounded-full bg-white"></span>
-    </div>
-    <section id="start-panel" class="absolute left-1/2 top-1/2 z-20 w-[min(92vw,520px)] -translate-x-1/2 -translate-y-1/2 border border-white/10 bg-slate-950/75 p-7 text-center shadow-2xl shadow-cyan-950/30 backdrop-blur-xl sm:p-10">
-      <div class="mx-auto mb-5 flex h-10 w-10 items-center justify-center border border-cyan-300/50 text-cyan-200 shadow-[0_0_24px_rgba(34,211,238,.13)]"><span class="text-lg">＋</span></div><p class="text-[10px] font-semibold tracking-[0.42em] text-cyan-300">LIVE FIRE / SIMULATION</p><h1 class="mt-3 text-4xl font-black tracking-[0.08em] sm:text-5xl">ENTER THE <span class="text-cyan-300">RANGE</span></h1><p class="mx-auto mt-4 max-w-sm text-sm leading-6 text-slate-400">A controlled environment for precision, movement and focus. Lock in and take your position.</p>
-      <button id="start-button" class="mt-7 w-full border border-cyan-200/70 bg-cyan-300 px-5 py-3 text-xs font-black tracking-[0.24em] text-slate-950 transition hover:bg-cyan-200 focus:outline-none focus:ring-2 focus:ring-cyan-100 focus:ring-offset-2 focus:ring-offset-slate-950">INITIALIZE SESSION <span class="ml-2">↗</span></button>
-      <p class="mt-4 text-[10px] tracking-[0.14em] text-slate-500">W A S D <span class="mx-1 text-slate-700">/</span> MOVE <span class="mx-2 text-slate-700">·</span> MOUSE <span class="mx-1 text-slate-700">/</span> AIM <span class="mx-2 text-slate-700">·</span> ESC <span class="mx-1 text-slate-700">/</span> PAUSE</p>
-    </section>
-    <div id="toast" class="pointer-events-none absolute left-1/2 top-24 z-20 -translate-x-1/2 text-center text-xs tracking-[0.12em] text-rose-300" role="status" aria-live="polite"></div>
-    <footer class="pointer-events-none absolute inset-x-0 bottom-0 z-10 flex items-end justify-between p-5 sm:p-8"><div><p class="text-[9px] tracking-[0.3em] text-slate-500">MOVEMENT</p><p class="mt-1 text-[10px] tracking-[0.13em] text-slate-300">W A S D <span class="text-slate-600">·</span> FREE LOOK</p></div><div class="text-right"><p class="text-[9px] tracking-[0.3em] text-slate-500">SESSION STATUS</p><p id="session-status" class="mt-1 text-[10px] tracking-[0.13em] text-cyan-200">AWAITING OPERATOR</p></div></footer>
-  </main>
-`;
+function initialize(root) {
+  const stored = loadSettings();
+  const settings = {
+    ...normalizePreferences(stored),
+    modeId: MODES.some(({ id }) => id === stored.modeId) ? stored.modeId : 'practice',
+    weaponId: listWeaponProfiles().some(({ id }) => id === stored.weaponId) ? stored.weaponId : 'vandal',
+  };
+  let session;
+  let audio;
 
-const arenaMount = document.querySelector('#arena');
-const startPanel = document.querySelector('#start-panel');
-const startButton = document.querySelector('#start-button');
-const status = document.querySelector('#session-status');
-const toast = document.querySelector('#toast');
+  const ui = createUI(root, {
+    onStart: start,
+    onPause: () => pause(session),
+    onResume: () => lock(session),
+    onRestart: start,
+    onExit: () => { disposeSession(); showMenu(); },
+    onWeaponChange: (weaponId) => updateSettings({ weaponId }),
+    onModeChange: (modeId) => updateSettings({ modeId }),
+    onSettingsChange: updateSettings,
+  });
 
-function showError(error) {
-  toast.textContent = error?.message ?? 'Unable to initialize the training environment.';
+  function updateSettings(change) {
+    Object.assign(settings, change);
+    saveSettings(settings);
+  }
+
+  function showMenu(error = '') {
+    ui.showMenu({ modeId: settings.modeId, weaponId: settings.weaponId, settings, error });
+  }
+
+  function disposeSession() {
+    const current = session;
+    session = undefined;
+    if (!current) return;
+    current.unsubscribeLock?.();
+    current.listeners.abort();
+    current.mode?.stop();
+    current.targets?.clear();
+    current.weapon?.dispose();
+    current.engine?.dispose();
+  }
+
+  function fail(error, message = 'The range stopped unexpectedly. Try starting a new session.') {
+    console.error(error);
+    disposeSession();
+    showMenu(message);
+  }
+
+  function pause(current, message) {
+    if (!current || current !== session || current.phase === 'paused') return;
+    current.phase = 'paused';
+    current.engine.stop();
+    current.weapon.handleBlur();
+    if (current.player.isLocked) document.exitPointerLock?.();
+    ui.showPause({ message });
+  }
+
+  function activate(current) {
+    if (current !== session || !current.player.isLocked || current.phase === 'running') return;
+    current.phase = 'running';
+    ui.showGame();
+    updateHUD(current);
+    current.engine.start();
+  }
+
+  function lock(current) {
+    if (!current || current !== session || current.phase === 'requesting') return;
+    current.phase = 'requesting';
+    if (settings.volume > 0) {
+      try {
+        if (!audio && window.AudioContext) audio = new AudioContext();
+        audio?.resume().catch(() => {});
+      } catch {
+        // Audio can be unavailable while the range remains playable.
+      }
+    }
+    current.player.requestPointerLock().then(() => activate(current)).catch(() => {
+      pause(current, 'Mouse capture was unavailable. Click Resume to try again.');
+    });
+  }
+
+  function playShot(hit) {
+    if (audio?.state !== 'running' || settings.volume === 0) return;
+    const oscillator = audio.createOscillator();
+    const gain = audio.createGain();
+    const time = audio.currentTime;
+    oscillator.type = 'triangle';
+    oscillator.frequency.setValueAtTime(hit ? 380 : 150, time);
+    oscillator.frequency.exponentialRampToValueAtTime(hit ? 170 : 65, time + 0.06);
+    gain.gain.setValueAtTime(settings.volume / 100 * 0.085, time);
+    gain.gain.exponentialRampToValueAtTime(0.0001, time + 0.07);
+    oscillator.connect(gain).connect(audio.destination);
+    oscillator.start(time);
+    oscillator.stop(time + 0.07);
+  }
+
+  function updateHUD(current) {
+    const ammo = current.ammo;
+    const seconds = current.seconds ?? ROUND_MS / 1000;
+    ui.updateHUD({
+      ...current.score,
+      timer: `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, '0')}`,
+      mode: modeName(current.modeId),
+      weapon: ammo.displayName,
+      magazine: ammo.magazine,
+      reserve: ammo.reserveAmmunition,
+      reloading: ammo.isReloading,
+      crosshairSize: settings.crosshairSize,
+    });
+  }
+
+  function finish(current, durationMs) {
+    const result = current.stats.finishSession({ durationMs });
+    saveResult(result);
+    const previous = getPersonalBest(result.modeId, result.weaponId);
+    disposeSession();
+    ui.showResults({ ...result, bestScore: Math.max(result.score, previous?.score ?? 0) });
+  }
+
+  function start() {
+    disposeSession();
+    ui.showGame();
+    const current = {
+      modeId: settings.modeId,
+      weaponId: settings.weaponId,
+      phase: 'initializing',
+      listeners: new AbortController(),
+      stats: new StatsTracker(),
+    };
+    session = current;
+
+    try {
+      const viewport = ui.getGameViewport();
+      current.engine = new GameEngine({ mount: viewport, onError: (error) => { if (current.engine) fail(error); } });
+      const { camera, scene, canvas, playerController, renderer } = current.engine.getContext();
+      current.player = playerController;
+      playerController.setSensitivity(settings.sensitivity);
+      camera.fov = settings.fov;
+      camera.updateProjectionMatrix();
+      // The arena casts static shadows. Moving targets use unshadowed materials.
+      renderer.shadowMap.autoUpdate = false;
+      renderer.shadowMap.needsUpdate = true;
+
+      current.targets = new TargetManager({ scene });
+      current.mode = new TrainingModeManager({ targetManager: current.targets });
+      current.mode.start(current.modeId, { radius: TARGET_RADII[current.modeId] * settings.targetScale / 100 });
+      current.score = current.stats.startSession({ modeId: current.modeId, weaponId: current.weaponId });
+      current.weapon = new WeaponController({
+        camera, canvas, playerController, scene,
+        getTargets: () => current.targets.getTargetObjects(),
+        isInputEnabled: () => current.phase === 'running' && playerController.isLocked,
+        onShot(shot) {
+          const scored = current.mode.onShot(shot);
+          if (!scored) return;
+          current.score = current.stats.recordShot(scored);
+          playShot(scored.hit);
+        },
+        onAmmoChange(ammo) {
+          current.ammo = ammo;
+          if (current.phase === 'running') updateHUD(current);
+        },
+      });
+      current.weapon.selectWeapon(current.weaponId);
+
+      const signal = current.listeners.signal;
+      canvas.addEventListener('webglcontextlost', (event) => {
+        fail(event, 'The graphics context was lost. Start a new session to reconnect.');
+      }, { signal });
+      document.addEventListener('pointerlockerror', () => {
+        if (current.phase === 'requesting') pause(current, 'Mouse capture was unavailable. Click Resume to try again.');
+      }, { signal });
+      window.addEventListener('blur', () => {
+        if (current.phase === 'running') pause(current);
+      }, { signal });
+      current.unsubscribeLock = playerController.onPointerLockChange((locked) => {
+        if (locked) activate(current);
+        else if (current.phase === 'running') pause(current);
+      });
+
+      current.engine.onUpdate(({ delta, frameDelta }) => {
+        if (!playerController.isLocked) {
+          pause(current);
+          return;
+        }
+        current.mode.update(frameDelta);
+        const { elapsedMs, remainingMs } = current.mode.getState();
+        const remaining = remainingMs ?? ROUND_MS - elapsedMs;
+        if (remaining <= 0.001) {
+          finish(current, Math.min(elapsedMs, ROUND_MS));
+          return;
+        }
+        const seconds = Math.ceil(remaining / 1000);
+        if (seconds !== current.seconds) {
+          current.seconds = seconds;
+          updateHUD(current);
+        }
+        current.weapon.update(delta);
+      });
+
+      updateHUD(current);
+      lock(current);
+    } catch (error) {
+      fail(error, current.engine
+        ? 'The range could not start. Try starting a new session.'
+        : 'WebGL could not start. Enable graphics acceleration and try again.');
+    }
+  }
+
+  showMenu();
+  window.addEventListener('pagehide', () => {
+    disposeSession();
+    if (audio && audio.state !== 'closed') audio.close().catch(() => {});
+    audio = undefined;
+    showMenu();
+  });
 }
 
-try {
-  const engine = new GameEngine({ mount: arenaMount, onError: showError });
-  const { playerController } = engine.getContext();
-  playerController.onPointerLockChange((locked) => {
-    startPanel.classList.toggle('hidden', locked);
-    status.textContent = locked ? 'SESSION ACTIVE' : 'AWAITING OPERATOR';
-  });
-  startButton.addEventListener('click', async () => {
-    toast.textContent = '';
-    try {
-      await playerController.requestPointerLock();
-    } catch {
-      toast.textContent = 'Pointer lock was unavailable. Click the range again to retry.';
-    }
-  });
-  engine.start();
-  window.addEventListener('beforeunload', () => engine.dispose(), { once: true });
-} catch (error) {
-  showError(error);
-  status.textContent = 'RENDERER UNAVAILABLE';
-  startButton.disabled = true;
-  startButton.textContent = 'WEBGL REQUIRED';
+const root = document.querySelector('#app');
+if (root) {
+  initialize(root);
+} else {
+  const message = document.createElement('p');
+  message.textContent = 'VAL AIM could not find its application container.';
+  document.body?.append(message);
 }

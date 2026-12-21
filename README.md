@@ -1,25 +1,69 @@
 # VAL AIM
 
-A browser based first person aim training environment built with Three.js, Vite and Tailwind CSS v4.
+VAL AIM is a browser-based first-person aim trainer. The range offers five 30-second drills, five weapon profiles, live ammunition and performance feedback, and a results screen with personal bests. Settings and the latest 50 completed sessions are stored in the current browser.
 
-## Run locally
+## Technology
+
+Vanilla JavaScript and HTML, Three.js, Tailwind CSS v4, Vite, and Vitest.
+
+## Installation and local development
+
+Use Node.js 20.19+ or 22.12+ and a desktop browser with WebGL 2 and Pointer Lock support.
 
 ```sh
-npm install
+npm ci
 npm run dev
 ```
 
-Click **Initialize Session** to enter pointer lock. Use **W A S D** to move, the mouse to aim, and **Escape** to release pointer lock. Click the range to resume.
+Open the URL Vite prints, select a drill and weapon, and click **Play** to capture the mouse.
 
-## Scripts
+## Build
 
-- `npm run dev` starts the Vite development server.
-- `npm run build` creates the production bundle in `dist/`.
-- `npm run preview` serves the production bundle locally.
-- `npm test` runs the Vitest suite.
+```sh
+npm test
+npm run build
+npm run preview
+```
 
-## Engine API
+The production build is written to `dist/`. Preview serves that build locally. GitHub Pages is currently disabled for the repository.
 
-`GameEngine` is exported from `src/core/GameEngine.js`. It accepts `{ mount, onError }`, starts and stops its animation loop, and returns `{ scene, camera, renderer, canvas, playerController }` from `getContext()`. `onUpdate(callback)` passes `{ delta, elapsed, deltaTime, elapsedTime }` and returns an unsubscribe function.
+## Controls
 
-`PlayerController` is exported from `src/core/PlayerController.js`; `buildArena(scene)` is exported from `src/core/buildArena.js`.
+| Input | Action |
+| --- | --- |
+| Mouse | Look and aim |
+| WASD or arrow keys | Move |
+| Left mouse button | Fire |
+| Right mouse button | Aim down sights on supported weapons |
+| R | Reload from reserves |
+| Esc | Release the pointer and pause |
+
+Settings cover sensitivity, field of view, crosshair size, target size and sound volume. The weapon selector offers Vandal, Phantom, Sheriff, Guardian and Operator.
+
+## Training modes
+
+| Mode | Drill |
+| --- | --- |
+| Practice | Shoot a group of static targets that replenish as they are hit. |
+| Flick training | Snap to a single target as it replaces itself at a new position. |
+| Tracking | Keep fire on a moving target. |
+| Spray control | Read the impact pattern on a persistent board and compensate for recoil. |
+| Burst training | Land short bursts with a pause between strings. |
+
+The score awards 100 points per hit and 50 more for each destroyed target. Reaction time samples the first hit on each target. Personal bests are separate for each mode and weapon combination.
+
+## Architecture
+
+- `src/main.js` owns the session lifecycle and connects the game and UI.
+- `src/ui/` renders the menu, HUD, settings, pause and results screens. Its persistent viewport hosts the Three.js canvas.
+- `src/core/` contains the arena, renderer loop and pointer-locked player controller. `GameEngine.getContext()` exposes the scene, camera, renderer, canvas and player controller. `onUpdate()` registers a frame callback and returns an unsubscribe function.
+- `src/weapons/` and `src/systems/` manage weapon profiles, ammunition, recoil, spread, hit detection and bullet impacts.
+- `src/targets/` and `src/modes/` manage targets and drill rules.
+- `src/stats/` calculates session results. `src/storage/` keeps settings, personal bests and recent results in local storage.
+
+## Current limitations
+
+- The range is designed for a desktop mouse and keyboard.
+- Weapon handling approximates the named weapons. Sheriff has no ADS.
+- Progress belongs to the current browser profile and can be cleared with site data.
+- Abandoned and restarted sessions are excluded from completed-session history.

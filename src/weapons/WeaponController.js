@@ -22,6 +22,7 @@ export class WeaponController {
     canvas = null,
     playerController = null,
     getTargets = () => [],
+    isInputEnabled = () => true,
     onShot = noop,
     onAmmoChange = noop,
     scene = null,
@@ -37,6 +38,7 @@ export class WeaponController {
     this.canvas = canvas;
     this.playerController = playerController;
     this.getTargets = getTargets;
+    this.isInputEnabled = isInputEnabled;
     this.onShot = onShot;
     this.onAmmoChange = onAmmoChange;
     this.baseFov = Number.isFinite(camera.fov) ? camera.fov : 72;
@@ -142,7 +144,9 @@ export class WeaponController {
     const aiming = Boolean(value) && this.profile.ads.enabled;
     if (aiming === this.isAiming) return this.isAiming;
     this.isAiming = aiming;
-    this.camera.fov = aiming ? this.profile.ads.fov : this.baseFov;
+    this.camera.fov = aiming
+      ? Math.min(this.profile.ads.fov, this.baseFov / this.profile.ads.zoom)
+      : this.baseFov;
     this.camera.updateProjectionMatrix();
     return this.isAiming;
   }
@@ -244,6 +248,7 @@ export class WeaponController {
   }
 
   handleMouseDown(event) {
+    if (!this.isInputEnabled()) return;
     if (event.button === 0) this.setTrigger(true);
     if (event.button === 2) {
       event.preventDefault?.();
@@ -257,6 +262,7 @@ export class WeaponController {
   }
 
   handleKeyDown(event) {
+    if (!this.isInputEnabled()) return;
     if (!event.repeat && (event.code === 'KeyR' || event.key?.toLowerCase() === 'r')) {
       event.preventDefault?.();
       this.reload();
@@ -264,7 +270,7 @@ export class WeaponController {
   }
 
   handleBlur() {
-    this.setTrigger(false);
+    this.shootingSystem.cancelTrigger();
     this.setAiming(false);
   }
 
