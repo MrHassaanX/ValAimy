@@ -26,11 +26,13 @@ jobs:
           persist-credentials: false
       - name: Test, build and smoke-test the container
         run: sh ci/quality-gate.sh
-      - name: Upload Vitest report
+      - name: Upload Vitest and coverage reports
         if: always()
         uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
         with:
           name: vitest-report
-          path: .ci/vitest.xml
+          path: |
+            .ci/vitest.xml
+            .ci/lcov.info
           include-hidden-files: true
           if-no-files-found: ignore

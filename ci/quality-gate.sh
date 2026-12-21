@@ -22,14 +22,17 @@ trap cleanup EXIT
 trap 'exit 130' INT
 trap 'exit 143' TERM
 
-rm -f .ci/vitest.xml .ci/image-id
+rm -f .ci/vitest.xml .ci/lcov.info .ci/image-id
 docker build --pull --target source --iidfile "$docker_scratch/source" .
 test_container=$(docker create "$(cat "$scratch/source")" npm test -- \
-  --reporter=default --reporter=junit --outputFile=/app/vitest.xml)
+  --reporter=default --reporter=junit --outputFile=/app/vitest.xml \
+  --coverage.enabled --coverage.reporter=lcovonly --coverage.reportsDirectory=/app/coverage \
+  --coverage.include='src/**/*.js' --coverage.exclude='src/**/*.test.js')
 docker start --attach "$test_container" || :
 docker cp "$test_container:/app/vitest.xml" .ci/vitest.xml
 test_status=$(docker inspect --format '{{.State.ExitCode}}' "$test_container")
 [ "$test_status" -eq 0 ] || exit "$test_status"
+docker cp "$test_container:/app/coverage/lcov.info" .ci/lcov.info
 
 docker build --pull --iidfile "$docker_scratch/runtime" \
   --label "org.opencontainers.image.revision=$(git rev-parse HEAD)" .

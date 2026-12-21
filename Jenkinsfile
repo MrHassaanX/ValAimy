@@ -8,6 +8,10 @@ def runBuildScript(String name) {
     }
 }
 
+def isMainBuild() {
+    !env.CHANGE_ID && env.SOURCE_BRANCH in ['main', 'origin/main', 'refs/heads/main']
+}
+
 pipeline {
     agent any
 
@@ -50,13 +54,17 @@ pipeline {
             }
         }
 
-        stage('Publish to Docker Hub') {
-            when {
-                expression {
-                    !env.CHANGE_ID &&
-                        env.SOURCE_BRANCH in ['main', 'origin/main', 'refs/heads/main']
+        stage('SonarQube quality gate') {
+            when { expression { isMainBuild() } }
+            steps {
+                withCredentials([string(credentialsId: 'sonarqube', variable: 'SONAR_TOKEN')]) {
+                    script { runBuildScript('sonar-analysis') }
                 }
             }
+        }
+
+        stage('Publish to Docker Hub') {
+            when { expression { isMainBuild() } }
             steps {
                 withCredentials([usernamePassword(credentialsId: 'dockerhub',
                     usernameVariable: 'DOCKER_HUB_USER', passwordVariable: 'DOCKER_HUB_TOKEN')]) {

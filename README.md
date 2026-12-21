@@ -44,7 +44,11 @@ Open `http://127.0.0.1:8081/`. The final image serves static assets using unpriv
 
 Create a Pipeline job using **Pipeline script from SCM**, the GitHub repository URL, branch `*/main`, and script path `Jenkinsfile`. The agent needs Git and a working Docker daemon. Windows agents use Git Bash from Git for Windows. Set `DOCKER_BIN_DIR` if Docker is outside the agent’s PATH. Install the Pipeline, Git, Credentials Binding and JUnit plugins if the instance lacks them.
 
-Create a Docker Hub repository and add a Jenkins **Username with password** credential named `dockerhub`. Use the Docker Hub username and a write-enabled access token. The default destination is the credential username’s `devopsoee` repository. Set `DOCKER_HUB_REPOSITORY` to publish to a different `namespace/repository`. On successful `main` builds, Jenkins pushes both `build-<number>-<short-sha>` and `latest`. GitHub Actions runs the gate without registry credentials.
+Create a Docker Hub repository and add a Jenkins **Username with password** credential named `dockerhub`. Use the Docker Hub username and a write-enabled access token. The default destination is the credential username’s `devopsoee` repository. Set `DOCKER_HUB_REPOSITORY` to publish to a different `namespace/repository`.
+
+In SonarQube, create a local project with key `devopsoee` and generate a project analysis token. In Jenkins, store it as a **Secret text** credential with ID `sonarqube`. The scanner runs in Docker and defaults to `http://host.docker.internal:9000`, which reaches the local SonarQube service published on port 9000. Set `SONAR_HOST_URL` in the trusted Jenkins agent environment if the scanner needs a different URL.
+
+Jenkins runs the container checks, submits source and Vitest LCOV coverage to SonarQube, and waits up to five minutes for the SonarQube quality gate. After both gates pass on `main`, Jenkins pushes `build-<number>-<short-sha>` and `latest`. GitHub Actions runs the container checks and retains the Vitest and coverage reports without using Jenkins or registry credentials.
 
 ## Controls
 
