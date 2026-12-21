@@ -27,6 +27,25 @@ npm run preview
 
 The production build is written to `dist/`. Preview serves that build locally. GitHub Pages is currently disabled for the repository.
 
+## CI and Docker
+
+GitHub Actions runs the **Quality gate** for pull requests to `main` and pushes to `main`. Jenkins runs the same script. The gate installs the locked dependencies, runs Vitest, builds the production image, and checks that its HTTP server returns the HTML, JavaScript and CSS. Both CI systems retain the Vitest report. A repository admin can require the **Quality gate** status check for `main` in GitHub settings.
+
+Run the gate from a Linux shell or Git Bash with Docker and Git:
+
+```sh
+sh ci/quality-gate.sh
+docker run --rm -p 127.0.0.1:8081:8080 "$(cat .ci/image-id)"
+```
+
+Open `http://127.0.0.1:8081/`. The final image serves static assets using unprivileged NGINX.
+
+### Jenkins publishing
+
+Create a Pipeline job using **Pipeline script from SCM**, the GitHub repository URL, branch `*/main`, and script path `Jenkinsfile`. The agent needs Git and a working Docker daemon. Windows agents use Git Bash from Git for Windows. Set `DOCKER_BIN_DIR` if Docker is outside the agent’s PATH. Install the Pipeline, Git, Credentials Binding and JUnit plugins if the instance lacks them.
+
+Create a Docker Hub repository and add a Jenkins **Username with password** credential named `dockerhub`. Use the Docker Hub username and a write-enabled access token. The default destination is the credential username’s `devopsoee` repository. Set `DOCKER_HUB_REPOSITORY` to publish to a different `namespace/repository`. On successful `main` builds, Jenkins pushes both `build-<number>-<short-sha>` and `latest`. GitHub Actions runs the gate without registry credentials.
+
 ## Controls
 
 | Input | Action |
