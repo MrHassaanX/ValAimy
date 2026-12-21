@@ -4,7 +4,7 @@ const SPAWN_SECONDS = 0.16;
 const FLASH_SECONDS = 0.14;
 
 export class Target {
-  constructor({ radius, position, color = 0x32d7eb, movement = null }) {
+  constructor({ radius, position, color = 0xe8d6ac, movement = null }) {
     this.radius = radius;
     this.origin = position.clone();
     this.movement = movement;
@@ -20,11 +20,11 @@ export class Target {
     this.id = object.uuid;
 
     // The cylinder's axis becomes Z so the face points towards the range entrance.
-    this.addDisc(radius, radius * 0.12, 0, 0x1a2d40);
+    this.addDisc(radius, radius * 0.12, 0, 0x494333);
     this.face = this.addDisc(radius * 0.92, radius * 0.018, radius * 0.06, color);
     this.faceColor = this.face.material.color.clone();
-    this.addDisc(radius * 0.59, radius * 0.018, radius * 0.073, 0x203547);
-    this.addDisc(radius * 0.27, radius * 0.018, radius * 0.086, 0xeafaff);
+    this.addDisc(radius * 0.59, radius * 0.018, radius * 0.073, 0x322f2a);
+    this.addDisc(radius * 0.27, radius * 0.018, radius * 0.086, 0xde7a42);
     this.update(0);
   }
 

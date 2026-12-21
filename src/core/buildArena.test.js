@@ -16,7 +16,8 @@ describe('buildArena', () => {
     expect(arena.name).toContain('training bay');
     expect(meshes.length).toBeGreaterThan(40);
     expect(meshes.every((mesh) => mesh.position.toArray().every(Number.isFinite))).toBe(true);
-    expect(arena.getObjectByName('training target ring 0')).toBeTruthy();
-    expect(arena.getObjectByName('cool ambient fill')).toBeTruthy();
+    expect(arena.getObjectByName('firing line')).toBeTruthy();
+    expect(arena.getObjectByName('sloped backstop')).toBeTruthy();
+    expect(arena.getObjectByName('range ambient fill')).toBeTruthy();
   });
 });

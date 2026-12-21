@@ -25,6 +25,21 @@ describe('PlayerController', () => {
     controller.dispose();
   });
 
+  it('uses captured pointer movement for drag aim and clears drag input on pause', () => {
+    const camera = new THREE.PerspectiveCamera();
+    const controller = new PlayerController({ camera });
+    controller.setDragAim(true);
+    controller.handlePointerDown({ button: 1, clientX: 100, clientY: 80, preventDefault() {} });
+    controller.handlePointerMove({ buttons: 4, clientX: 124, clientY: 66 });
+    expect(camera.rotation.y).toBeCloseTo(-0.048);
+    expect(camera.rotation.x).toBeCloseTo(0.028);
+
+    controller.setDragAim(false);
+    controller.handlePointerMove({ buttons: 4, clientX: 130, clientY: 65 });
+    expect(camera.rotation.y).toBeCloseTo(-0.048);
+    controller.dispose();
+  });
+
   it('ignores invalid recoil values without changing the camera', () => {
     const camera = new THREE.PerspectiveCamera();
     const controller = new PlayerController({ camera });

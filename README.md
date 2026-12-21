@@ -1,6 +1,6 @@
 # VAL AIM
 
-VAL AIM is a browser-based first-person aim trainer. The range offers five 30-second drills, five weapon profiles, live ammunition and performance feedback, and a results screen with personal bests. Settings and the latest 50 completed sessions are stored in the current browser.
+VAL AIM is a browser-based first-person aim trainer. The indoor range offers five 30-second drills, five visible first-person weapons, live ammunition and performance feedback, and a results screen with personal bests. Settings and the latest 50 completed sessions are stored in the current browser.
 
 ## Technology
 
@@ -15,7 +15,7 @@ npm ci
 npm run dev
 ```
 
-Open the URL Vite prints, select a drill and weapon, and click **Play** to capture the mouse.
+Open the URL Vite prints, select a drill and weapon, and click **Play** to capture the mouse. If the browser blocks capture, choose **Play with drag aim** and hold the middle mouse button while moving the mouse to look around.
 
 ## Build
 

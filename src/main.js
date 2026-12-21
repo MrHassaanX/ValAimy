@@ -2,6 +2,7 @@ import { GameEngine } from './core/GameEngine.js';
 import { TrainingModeManager } from './modes/TrainingModeManager.js';
 import { TargetManager } from './targets/TargetManager.js';
 import { WeaponController } from './weapons/WeaponController.js';
+import { WeaponView } from './weapons/WeaponView.js';
 import { listWeaponProfiles } from './weapons/weaponRegistry.js';
 import { StatsTracker } from './stats/StatsTracker.js';
 import { loadSettings, saveSettings, saveResult, getPersonalBest } from './storage/LocalStorage.js';
@@ -22,11 +23,19 @@ function initialize(root) {
   };
   let session;
   let audio;
+  let preferDragAim = false;
 
   const ui = createUI(root, {
     onStart: start,
     onPause: () => pause(session),
-    onResume: () => lock(session),
+    onResume: () => session?.dragAim ? activate(session) : lock(session),
+    onDragAim: () => {
+      if (session?.phase !== 'paused') return;
+      preferDragAim = true;
+      session.dragAim = true;
+      enableAudio();
+      activate(session);
+    },
     onRestart: start,
     onExit: () => { disposeSession(); showMenu(); },
     onWeaponChange: (weaponId) => updateSettings({ weaponId }),
@@ -61,19 +70,21 @@ function initialize(root) {
     showMenu(message);
   }
 
-  function pause(current, message) {
+  function pause(current, options) {
     if (!current || current !== session || current.phase === 'paused') return;
     current.phase = 'paused';
     current.engine.stop();
     current.weapon.handleBlur();
+    current.player.setDragAim(false);
     if (current.player.isLocked) document.exitPointerLock?.();
-    ui.showPause({ message });
+    ui.showPause(options);
   }
 
   function activate(current) {
-    if (current !== session || !current.player.isLocked || current.phase === 'running') return;
+    if (current !== session || (!current.player.isLocked && !current.dragAim) || current.phase === 'running') return;
     current.phase = 'running';
-    ui.showGame();
+    current.player.setDragAim(Boolean(current.dragAim));
+    ui.showGame({ dragAim: current.dragAim });
     updateHUD(current);
     current.engine.start();
   }
@@ -81,6 +92,16 @@ function initialize(root) {
   function lock(current) {
     if (!current || current !== session || current.phase === 'requesting') return;
     current.phase = 'requesting';
+    enableAudio();
+    current.player.requestPointerLock().then(() => activate(current)).catch(() => captureFailed(current));
+  }
+
+  function captureFailed(current) {
+    if (current.phase !== 'requesting') return;
+    pause(current, { message: 'Mouse capture is unavailable. Retry or use drag aim.', captureFailed: true });
+  }
+
+  function enableAudio() {
     if (settings.volume > 0) {
       try {
         if (!audio && window.AudioContext) audio = new AudioContext();
@@ -89,9 +110,6 @@ function initialize(root) {
         // Audio can be unavailable while the range remains playable.
       }
     }
-    current.player.requestPointerLock().then(() => activate(current)).catch(() => {
-      pause(current, 'Mouse capture was unavailable. Click Resume to try again.');
-    });
   }
 
   function playShot(hit) {
@@ -139,6 +157,7 @@ function initialize(root) {
       modeId: settings.modeId,
       weaponId: settings.weaponId,
       phase: 'initializing',
+      dragAim: preferDragAim,
       listeners: new AbortController(),
       stats: new StatsTracker(),
     };
@@ -163,11 +182,12 @@ function initialize(root) {
       current.weapon = new WeaponController({
         camera, canvas, playerController, scene,
         getTargets: () => current.targets.getTargetObjects(),
-        isInputEnabled: () => current.phase === 'running' && playerController.isLocked,
+        isInputEnabled: () => current.phase === 'running' && (playerController.isLocked || current.dragAim),
         onShot(shot) {
           const scored = current.mode.onShot(shot);
           if (!scored) return;
           current.score = current.stats.recordShot(scored);
+          current.engine.weaponView.fire();
           playShot(scored.hit);
         },
         onAmmoChange(ammo) {
@@ -176,13 +196,16 @@ function initialize(root) {
         },
       });
       current.weapon.selectWeapon(current.weaponId);
+      current.engine.weaponView = new WeaponView(current.ammo.profile);
+      current.engine.weaponView.resize(camera.aspect);
 
       const signal = current.listeners.signal;
       canvas.addEventListener('webglcontextlost', (event) => {
         fail(event, 'The graphics context was lost. Start a new session to reconnect.');
       }, { signal });
-      document.addEventListener('pointerlockerror', () => {
-        if (current.phase === 'requesting') pause(current, 'Mouse capture was unavailable. Click Resume to try again.');
+      document.addEventListener('pointerlockerror', () => captureFailed(current), { signal });
+      window.addEventListener('keydown', (event) => {
+        if (current.dragAim && event.key === 'Escape' && current.phase === 'running') pause(current);
       }, { signal });
       window.addEventListener('blur', () => {
         if (current.phase === 'running') pause(current);
@@ -193,7 +216,7 @@ function initialize(root) {
       });
 
       current.engine.onUpdate(({ delta, frameDelta }) => {
-        if (!playerController.isLocked) {
+        if (!playerController.isLocked && !current.dragAim) {
           pause(current);
           return;
         }
@@ -210,10 +233,16 @@ function initialize(root) {
           updateHUD(current);
         }
         current.weapon.update(delta);
+        current.engine.weaponView.update(delta, current.weapon, Math.hypot(playerController.velocityX, playerController.velocityZ));
       });
 
       updateHUD(current);
-      lock(current);
+      if (current.dragAim) {
+        enableAudio();
+        activate(current);
+      } else {
+        lock(current);
+      }
     } catch (error) {
       fail(error, current.engine
         ? 'The range could not start. Try starting a new session.'

@@ -19,6 +19,7 @@ export class PlayerController {
     this.pitch = camera.rotation.x;
     this.yaw = camera.rotation.y;
     this.disposed = false;
+    this.dragAim = false;
     this.lockListeners = new Set();
     this.document = this.canvas?.ownerDocument ?? globalThis.document ?? null;
     this.keyboardTarget = globalThis.window ?? null;
@@ -27,12 +28,16 @@ export class PlayerController {
     this.setSensitivity(sensitivity);
 
     this.handleMouseMove = this.handleMouseMove.bind(this);
+    this.handlePointerDown = this.handlePointerDown.bind(this);
+    this.handlePointerMove = this.handlePointerMove.bind(this);
     this.handleKeyDown = this.handleKeyDown.bind(this);
     this.handleKeyUp = this.handleKeyUp.bind(this);
     this.handleBlur = this.handleBlur.bind(this);
     this.handlePointerLockChange = this.handlePointerLockChange.bind(this);
 
     this.document?.addEventListener('mousemove', this.handleMouseMove);
+    this.canvas?.addEventListener('pointerdown', this.handlePointerDown);
+    this.canvas?.addEventListener('pointermove', this.handlePointerMove);
     this.document?.addEventListener('pointerlockchange', this.handlePointerLockChange);
     this.keyboardTarget?.addEventListener('keydown', this.handleKeyDown);
     this.keyboardTarget?.addEventListener('keyup', this.handleKeyUp);
@@ -43,17 +48,42 @@ export class PlayerController {
     return Boolean(this.canvas && this.document?.pointerLockElement === this.canvas);
   }
 
+  setDragAim(active) {
+    this.dragAim = active;
+    this.dragX = undefined;
+    if (!active) this.keys.clear();
+  }
+
+  handlePointerDown(event) {
+    if (!this.dragAim || event.button !== 1) return;
+    event.preventDefault();
+    this.dragX = event.clientX;
+    this.dragY = event.clientY;
+    this.canvas?.setPointerCapture?.(event.pointerId);
+  }
+
+  handlePointerMove(event) {
+    if (!this.dragAim || !(event.buttons & 4) || this.dragX === undefined) return;
+    this.look(event.clientX - this.dragX, event.clientY - this.dragY);
+    this.dragX = event.clientX;
+    this.dragY = event.clientY;
+  }
+
   handleMouseMove(event) {
     if (!this.isLocked || this.disposed) return;
-    this.yaw -= event.movementX * this.sensitivity;
-    this.pitch -= event.movementY * this.sensitivity;
+    this.look(event.movementX, event.movementY);
+  }
+
+  look(dx, dy) {
+    this.yaw -= dx * this.sensitivity;
+    this.pitch -= dy * this.sensitivity;
     this.pitch = Math.max(-Math.PI / 2 + 0.025, Math.min(Math.PI / 2 - 0.025, this.pitch));
     this.syncCameraRotation();
   }
 
   handleKeyDown(event) {
     const key = event.key.toLowerCase();
-    if (['w', 'a', 's', 'd', 'arrowup', 'arrowleft', 'arrowdown', 'arrowright'].includes(key) && this.isLocked) {
+    if (['w', 'a', 's', 'd', 'arrowup', 'arrowleft', 'arrowdown', 'arrowright'].includes(key) && (this.isLocked || this.dragAim)) {
       event.preventDefault();
       this.keys.add(key);
     }
@@ -137,6 +167,8 @@ export class PlayerController {
     this.keys.clear();
     this.lockListeners.clear();
     this.document?.removeEventListener('mousemove', this.handleMouseMove);
+    this.canvas?.removeEventListener('pointerdown', this.handlePointerDown);
+    this.canvas?.removeEventListener('pointermove', this.handlePointerMove);
     this.document?.removeEventListener('pointerlockchange', this.handlePointerLockChange);
     this.keyboardTarget?.removeEventListener('keydown', this.handleKeyDown);
     this.keyboardTarget?.removeEventListener('keyup', this.handleKeyUp);

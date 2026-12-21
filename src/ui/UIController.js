@@ -35,14 +35,15 @@ export function createUI(root, handlers = {}) {
     screen.querySelector('[data-menu-error]').textContent = data.error ?? '';
   }
 
-  function showGame() {
+  function showGame({ dragAim = false } = {}) {
     screen.className = '';
     screen.replaceChildren();
     game.hidden = false;
     hud.hidden = false;
+    hud.querySelector('[data-drag-controls]').hidden = !dragAim;
   }
 
-  function showPause({ message = 'Resume when you’re ready.' } = {}) {
+  function showPause({ message = 'Resume when you’re ready.', captureFailed = false } = {}) {
     hud.hidden = true;
     screen.className = 'absolute inset-0 grid place-items-center bg-zinc-950/75 p-5 backdrop-blur-sm';
     screen.innerHTML = `
@@ -54,6 +55,7 @@ export function createUI(root, handlers = {}) {
           <button type="button" data-action="restart" class="rounded border border-white/15 px-4 py-2 hover:border-rose-400">Restart</button>
           <button type="button" data-action="exit" class="rounded border border-white/15 px-4 py-2 hover:border-rose-400">Return to menu</button>
         </div>
+        <button type="button" data-action="dragAim" class="mt-3 rounded border border-white/15 px-4 py-2 hover:border-rose-400" ${captureFailed ? '' : 'hidden'}>Play with drag aim</button>
       </section>`;
     screen.querySelector('[data-pause-message]').textContent = message;
     screen.querySelector('[data-action="resume"]').focus();
@@ -72,6 +74,7 @@ export function createUI(root, handlers = {}) {
     start: () => handlers.onStart?.(),
     pause: () => handlers.onPause?.(),
     resume: () => handlers.onResume?.(),
+    dragAim: () => handlers.onDragAim?.(),
     restart: () => handlers.onRestart?.(),
     exit: () => handlers.onExit?.(),
   };

@@ -9,9 +9,12 @@ export function hudView() {
         <button type="button" data-action="pause" class="pointer-events-auto rounded border border-white/15 bg-zinc-950/90 px-3 py-2 text-sm hover:border-rose-400">Pause</button>
       </header>
       <div data-crosshair class="absolute left-1/2 top-1/2 size-[var(--crosshair,18px)] -translate-x-1/2 -translate-y-1/2" aria-hidden="true">
-        <span class="absolute inset-x-0 top-1/2 h-px -translate-y-1/2 bg-white shadow-[0_0_4px_#000]"></span>
-        <span class="absolute inset-y-0 left-1/2 w-px -translate-x-1/2 bg-white shadow-[0_0_4px_#000]"></span>
+        <span class="absolute left-0 top-1/2 h-px w-[32%] -translate-y-1/2 bg-white shadow-[0_0_4px_#000]"></span>
+        <span class="absolute right-0 top-1/2 h-px w-[32%] -translate-y-1/2 bg-white shadow-[0_0_4px_#000]"></span>
+        <span class="absolute left-1/2 top-0 h-[32%] w-px -translate-x-1/2 bg-white shadow-[0_0_4px_#000]"></span>
+        <span class="absolute bottom-0 left-1/2 h-[32%] w-px -translate-x-1/2 bg-white shadow-[0_0_4px_#000]"></span>
       </div>
+      <p data-drag-controls class="absolute inset-x-0 top-20 mx-auto w-fit rounded bg-zinc-950/85 px-3 py-2 text-center text-xs text-white" hidden>Middle mouse drag to aim · Left fire · Esc pause</p>
       <footer class="flex flex-wrap items-end justify-between gap-2">
         <dl class="flex flex-wrap gap-4 rounded border border-white/15 bg-zinc-950/85 px-4 py-2 sm:gap-7">
           ${[['score', 'Score'], ['hits', 'Hits'], ['misses', 'Misses'], ['accuracy', 'Accuracy']].map(([field, label]) => `

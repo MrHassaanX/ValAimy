@@ -17,8 +17,8 @@ export class GameEngine {
     this.previousFrameTime = 0;
 
     this.scene = new THREE.Scene();
-    this.scene.background = new THREE.Color(0x080d14);
-    this.scene.fog = new THREE.Fog(0x080d14, 34, 78);
+    this.scene.background = new THREE.Color(0x242522);
+    this.scene.fog = new THREE.Fog(0x242522, 34, 78);
     this.camera = new THREE.PerspectiveCamera(72, 1, 0.08, 130);
     this.camera.position.set(0, 1.72, 10.5);
     this.camera.rotation.order = 'YXZ';
@@ -82,6 +82,7 @@ export class GameEngine {
       }
 
       this.renderer.render(this.scene, this.camera);
+      this.weaponView?.render(this.renderer);
       this.frameId = globalThis.requestAnimationFrame(this.renderFrame);
     } catch (error) {
       this.stop();
@@ -95,6 +96,7 @@ export class GameEngine {
     const height = this.mount.clientHeight || globalThis.window?.innerHeight || 1;
     this.camera.aspect = width / height;
     this.camera.updateProjectionMatrix();
+    this.weaponView?.resize(this.camera.aspect);
     this.renderer.setPixelRatio(Math.min(globalThis.window?.devicePixelRatio || 1, 1.5));
     this.renderer.setSize(width, height, false);
   }
@@ -116,6 +118,7 @@ export class GameEngine {
     this.disposed = true;
     globalThis.window?.removeEventListener('resize', this.handleResize);
     this.playerController.dispose();
+    this.weaponView?.dispose();
     this.updateCallbacks.clear();
 
     const resources = new Set();
