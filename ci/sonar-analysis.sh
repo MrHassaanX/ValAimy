@@ -7,6 +7,7 @@ set -eu
 export SONAR_HOST_URL
 
 test -s .ci/lcov.info
+test -s .ci/clippy.json
 workspace=$(pwd -P)
 case "$(uname -s)" in
   MINGW*|MSYS*)

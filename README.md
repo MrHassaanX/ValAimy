@@ -1,92 +1,70 @@
 # VAL AIM
 
-VAL AIM is a browser-based first-person aim trainer. The indoor range offers five 30-second drills, five visible first-person weapons, live ammunition and performance feedback, and a results screen with personal bests. Settings and the latest 50 completed sessions are stored in the current browser.
+VAL AIM is a native Rust aim trainer for **Windows 10 and 11 x64**. It opens a standalone 3D range with five drills, five first-person weapons, settings, saved results, and personal bests.
 
-## Technology
+## Play on Windows
 
-Vanilla JavaScript and HTML, Three.js, Tailwind CSS v4, Vite, and Vitest.
+Download **ValAim.exe** from the [latest GitHub release](https://github.com/MrHassaanX/DevopsOEE/releases/latest/download/ValAim.exe) and double-click it. The executable bundles the game, renderer, and audio. It uses the graphics driver already installed on Windows. Settings and results are stored in `%LOCALAPPDATA%\ValAim\progress.json`.
 
-## Installation and local development
-
-Use Node.js 20.19+ or 22.12+ and a desktop browser with WebGL 2 and Pointer Lock support.
-
-```sh
-npm ci
-npm run dev
-```
-
-Open the URL Vite prints, select a drill and weapon, and click **Play** to capture the mouse. If the browser blocks capture, choose **Play with drag aim** and hold the middle mouse button while moving the mouse to look around.
-
-## Build
-
-```sh
-npm test
-npm run build
-npm run preview
-```
-
-The production build is written to `dist/`. Preview serves that build locally. GitHub Pages is currently disabled for the repository.
-
-## CI and Docker
-
-GitHub Actions runs the **Quality gate** for pull requests to `main` and pushes to `main`. Jenkins runs the same script. The gate installs the locked dependencies, runs Vitest, builds the production image, and checks that its HTTP server returns the HTML, JavaScript and CSS. Both CI systems retain the Vitest report. A repository admin can require the **Quality gate** status check for `main` in GitHub settings.
-
-Run the gate from a Linux shell or Git Bash with Docker and Git:
-
-```sh
-sh ci/quality-gate.sh
-docker run --rm -p 127.0.0.1:8081:8080 "$(cat .ci/image-id)"
-```
-
-Open `http://127.0.0.1:8081/`. The final image serves static assets using unprivileged NGINX.
-
-### Jenkins publishing
-
-Create a Pipeline job using **Pipeline script from SCM**, the GitHub repository URL, branch `*/main`, and script path `Jenkinsfile`. The agent needs Git and a working Docker daemon. Windows agents use Git Bash from Git for Windows. Set `DOCKER_BIN_DIR` if Docker is outside the agent’s PATH. Install the Pipeline, Git, Credentials Binding and JUnit plugins if the instance lacks them.
-
-Create a Docker Hub repository and add a Jenkins **Username with password** credential named `dockerhub`. Use the Docker Hub username and a write-enabled access token. The default destination is the credential username’s `devopsoee` repository. Set `DOCKER_HUB_REPOSITORY` to publish to a different `namespace/repository`.
-
-In SonarQube, create a local project with key `devopsoee` and generate a project analysis token. In Jenkins, store it as a **Secret text** credential with ID `sonarqube`. The scanner runs in Docker and defaults to `http://host.docker.internal:9000`, which reaches the local SonarQube service published on port 9000. Set `SONAR_HOST_URL` in the trusted Jenkins agent environment if the scanner needs a different URL.
-
-Jenkins runs the container checks, submits source and Vitest LCOV coverage to SonarQube, and waits up to five minutes for the SonarQube quality gate. After both gates pass on `main`, Jenkins pushes `build-<number>-<short-sha>` and `latest`. GitHub Actions runs the container checks and retains the Vitest and coverage reports without using Jenkins or registry credentials.
-
-## Controls
-
-| Input | Action |
+| Control | Action |
 | --- | --- |
 | Mouse | Look and aim |
-| WASD or arrow keys | Move |
-| Left mouse button | Fire |
-| Right mouse button | Aim down sights on supported weapons |
-| R | Reload from reserves |
-| Esc | Release the pointer and pause |
+| WASD | Move |
+| Left mouse | Fire |
+| Right mouse | Aim down sights on supported weapons |
+| R | Reload |
+| Esc | Pause or resume |
 
-Settings cover sensitivity, field of view, crosshair size, target size and sound volume. The weapon selector offers Vandal, Phantom, Sheriff, Guardian and Operator.
+Practice replaces static targets as you hit them. Flick presents one target at a time. Tracking moves the target through the range. Spray keeps a board in place and shows your impacts. Burst rewards three hits within a short string. A round lasts 30 seconds.
 
-## Training modes
+## Build from source
 
-| Mode | Drill |
-| --- | --- |
-| Practice | Shoot a group of static targets that replenish as they are hit. |
-| Flick training | Snap to a single target as it replaces itself at a new position. |
-| Tracking | Keep fire on a moving target. |
-| Spray control | Read the impact pattern on a persistent board and compensate for recoil. |
-| Burst training | Land short bursts with a pause between strings. |
+Install Rust 1.94 or newer with the Windows C++ build tools, then run:
 
-The score awards 100 points per hit and 50 more for each destroyed target. Reaction time samples the first hit on each target. Personal bests are separate for each mode and weapon combination.
+```sh
+cargo run --locked
+cargo test --locked
+cargo fmt --all -- --check
+cargo clippy --locked --all-targets -- -D warnings
+cargo build --locked --release
+```
 
-## Architecture
+The local development build writes `target/release/val-aim.exe` on Windows. The Docker pipeline cross-compiles the x64 Windows distribution. Rust tests exercise timing, hits, reloads, movement, aiming, score and persistence. The executable accepts `--self-test` to validate startup and all weapon/drill combinations without a graphics window.
 
-- `src/main.js` owns the session lifecycle and connects the game and UI.
-- `src/ui/` renders the menu, HUD, settings, pause and results screens. Its persistent viewport hosts the Three.js canvas.
-- `src/core/` contains the arena, renderer loop and pointer-locked player controller. `GameEngine.getContext()` exposes the scene, camera, renderer, canvas and player controller. `onUpdate()` registers a frame callback and returns an unsubscribe function.
-- `src/weapons/` and `src/systems/` manage weapon profiles, ammunition, recoil, spread, hit detection and bullet impacts.
-- `src/targets/` and `src/modes/` manage targets and drill rules.
-- `src/stats/` calculates session results. `src/storage/` keeps settings, personal bests and recent results in local storage.
+### Source layout
 
-## Current limitations
+- `src/main.rs` manages the desktop window, audio and screen flow.
+- `src/game.rs` implements rounds, controls, weapon behavior, targets and scoring.
+- `src/range.rs` renders the range, targets and first-person weapon models with Macroquad.
+- `src/style.rs` draws the menu, settings, HUD and results.
+- `src/progress.rs` stores settings, history and personal bests.
+- `src/mouse.rs` handles desktop cursor capture and Windows relative aiming.
 
-- The range is designed for a desktop mouse and keyboard.
-- Weapon handling approximates the named weapons. Sheriff has no ADS.
-- Progress belongs to the current browser profile and can be cleared with site data.
-- Abandoned and restarted sessions are excluded from completed-session history.
+## Jenkins setup
+
+1. In [SonarQube](http://localhost:9000/), create a local project with key **`devopsoee`** and generate a **Project Analysis Token**.
+2. In Jenkins, add these credentials under **Manage Jenkins → Credentials**.
+
+   | ID | Kind | Value |
+   | --- | --- | --- |
+   | `sonarqube` | Secret text | SonarQube Project Analysis Token for `devopsoee` |
+   | `dockerhub` | Username with password | Docker Hub username and a token with repository read/write access |
+
+3. Create a Jenkins **Pipeline** job with **Pipeline script from SCM**, Git URL `https://github.com/MrHassaanX/DevopsOEE.git`, branch `*/main`, and script path `Jenkinsfile`. Use a trusted agent with Git and a working Linux-container Docker daemon. On a Windows agent, install Git for Windows and put Docker on the Jenkins agent's PATH. The optional `DOCKER_BIN_DIR` parameter can supply the Docker CLI directory for a manual build.
+4. Create a public Docker Hub repository named `devopsoee` under the credential username. The optional `DOCKER_HUB_REPOSITORY` parameter can target a different existing repository. Run **Build Now**.
+
+The scanner defaults to `http://host.docker.internal:9000` from inside Docker. Set `SONAR_HOST_URL` in the trusted Jenkins agent environment when SonarQube runs elsewhere. Jenkins imports Clippy and LCOV into SonarQube and waits for its quality gate before pushing the exact tested image under `latest` and `build-<number>-<commit>`.
+
+## Docker and GitHub Actions
+
+`sh ci/quality-gate.sh` runs the Rust checks, builds the distribution image, and verifies the packaged executable and checksum. It puts the executable and reports in `.ci/`. The image transports the Windows executable through Docker Hub. To extract it with Docker:
+
+```sh
+container=$(docker create namespace/devopsoee:latest)
+docker cp "$container:/ValAim.exe" ./ValAim.exe
+docker rm "$container"
+```
+
+Launch the extracted executable on Windows. For day-to-day use, download it directly from GitHub Releases.
+
+GitHub Actions runs the same checks, verifies the packaged executable on a Windows runner and publishes the executable and SHA-256 checksum for each new Cargo version on `main`. Increase the version in `Cargo.toml` for the next release. The GitHub workflow requires no SonarQube or Docker Hub tokens.

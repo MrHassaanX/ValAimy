@@ -11,10 +11,10 @@ case "$(uname -s)" in
     ;;
 esac
 test_container=
-web_container=
+artifact_container=
 
 cleanup() {
-  if [ -n "$web_container" ]; then docker rm -f "$web_container" >/dev/null || :; fi
+  if [ -n "$artifact_container" ]; then docker rm -f "$artifact_container" >/dev/null || :; fi
   if [ -n "$test_container" ]; then docker rm -f "$test_container" >/dev/null || :; fi
   rm -rf "$scratch"
 }
@@ -22,47 +22,33 @@ trap cleanup EXIT
 trap 'exit 130' INT
 trap 'exit 143' TERM
 
-rm -f .ci/vitest.xml .ci/lcov.info .ci/image-id
+rm -f .ci/clippy.json .ci/lcov.info .ci/image-id .ci/ValAim.exe .ci/SHA256SUMS.txt .ci/rust-tests.txt
 docker build --pull --target source --iidfile "$docker_scratch/source" .
-test_container=$(docker create "$(cat "$scratch/source")" npm test -- \
-  --reporter=default --reporter=junit --outputFile=/app/vitest.xml \
-  --coverage.enabled --coverage.reporter=lcovonly --coverage.reportsDirectory=/app/coverage \
-  --coverage.include='src/**/*.js' --coverage.exclude='src/**/*.test.js')
+test_container=$(docker create "$(cat "$scratch/source")" sh -eu -c '
+  mkdir -p /reports
+  cargo fmt --all -- --check
+  cargo clippy --locked --all-targets --message-format=json -- -D warnings > /reports/clippy.json
+  status=0
+  cargo llvm-cov --locked --lcov --output-path /reports/raw.info > /reports/rust-tests.txt 2>&1 || status=$?
+  cat /reports/rust-tests.txt
+  test "$status" -eq 0
+  sed "s|^SF:/app/|SF:|" /reports/raw.info > /reports/lcov.info
+  grep -q "^SF:src/" /reports/lcov.info
+')
 docker start --attach "$test_container" || :
-docker cp "$test_container:/app/vitest.xml" .ci/vitest.xml
+docker cp "$test_container:/reports/." .ci/
 test_status=$(docker inspect --format '{{.State.ExitCode}}' "$test_container")
 [ "$test_status" -eq 0 ] || exit "$test_status"
-docker cp "$test_container:/app/coverage/lcov.info" .ci/lcov.info
+test -s .ci/lcov.info
+test -s .ci/clippy.json
 
-docker build --pull --iidfile "$docker_scratch/runtime" \
+docker build --iidfile "$docker_scratch/runtime" \
   --label "org.opencontainers.image.revision=$(git rev-parse HEAD)" .
 image=$(cat "$scratch/runtime")
-web_container=$(docker run --detach "$image")
-
-ready=false
-for attempt in 1 2 3 4 5 6 7 8 9 10; do
-  if docker exec "$web_container" wget -q -T 2 -O /dev/null http://127.0.0.1:8080/; then
-    ready=true
-    break
-  fi
-  sleep 1
-done
-
-if [ "$ready" != true ]; then
-  docker logs "$web_container"
-  exit 1
-fi
-
-docker exec "$web_container" sh -eu -c '
-  base=http://127.0.0.1:8080
-  html=$(wget -q -T 5 -O - "$base/")
-  printf "%s\n" "$html" | grep -q "<title>VAL AIM"
-  for pattern in "src" "href"; do
-    asset=$(printf "%s\n" "$html" | sed -n "s/.*$pattern=\"\(\/assets\/[^\"]*\)\".*/\1/p")
-    test -n "$asset"
-    wget -q -T 5 -O /dev/null "$base$asset"
-  done
-'
-
+artifact_container=$(docker create "$image")
+docker cp "$artifact_container:/ValAim.exe" .ci/ValAim.exe
+docker cp "$artifact_container:/SHA256SUMS.txt" .ci/SHA256SUMS.txt
+test "$(head -c 2 .ci/ValAim.exe)" = 'MZ'
+(cd .ci && sha256sum --check SHA256SUMS.txt)
 printf '%s\n' "$image" > .ci/image-id
-printf 'Quality gate passed for %s\n' "$image"
+printf 'Rust and Windows distribution quality gate passed for %s\n' "$image"

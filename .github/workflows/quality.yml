@@ -19,20 +19,78 @@ jobs:
   quality-gate:
     name: Quality gate
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    timeout-minutes: 35
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
         with:
           persist-credentials: false
-      - name: Test, build and smoke-test the container
+      - name: Check Rust, collect coverage and build Windows distribution
         run: sh ci/quality-gate.sh
-      - name: Upload Vitest and coverage reports
+      - name: Upload Rust reports
         if: always()
         uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
         with:
-          name: vitest-report
+          name: rust-reports
           path: |
-            .ci/vitest.xml
+            .ci/clippy.json
             .ci/lcov.info
+            .ci/rust-tests.txt
           include-hidden-files: true
           if-no-files-found: ignore
+      - name: Upload Windows executable
+        uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
+        with:
+          name: VAL-AIM-Windows-x64
+          path: |
+            .ci/ValAim.exe
+            .ci/SHA256SUMS.txt
+          include-hidden-files: true
+          if-no-files-found: error
+
+  windows:
+    name: Windows executable check
+    needs: quality-gate
+    runs-on: windows-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131 # v7
+        with:
+          name: VAL-AIM-Windows-x64
+          path: package
+      - name: Check checksum and execute native self-test
+        shell: pwsh
+        run: |
+          $expected = ((Get-Content package/SHA256SUMS.txt) -split '\s+')[0]
+          $actual = (Get-FileHash package/ValAim.exe -Algorithm SHA256).Hash
+          if ($actual -ne $expected) { throw 'Windows executable checksum mismatch' }
+          $test = Start-Process -FilePath (Resolve-Path package/ValAim.exe) -ArgumentList '--self-test' -Wait -PassThru
+          if ($test.ExitCode -ne 0) { throw "Windows self-test failed with exit code $($test.ExitCode)" }
+
+  release:
+    name: Publish Windows release
+    if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
+    needs: windows
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131 # v7
+        with:
+          name: VAL-AIM-Windows-x64
+          path: package
+      - name: Publish this Cargo version
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          tag="v$(sed -n 's/^version = "\([^"]*\)"$/\1/p' Cargo.toml | head -n 1)"
+          test "$tag" != v
+          if gh release view "$tag" >/dev/null 2>&1; then
+            echo "Release $tag already exists."
+            exit 0
+          fi
+          gh release create "$tag" package/ValAim.exe package/SHA256SUMS.txt \
+            --target "$GITHUB_SHA" --title "VAL AIM $tag for Windows x64" \
+            --notes 'Download ValAim.exe and run it directly on Windows 10 or 11 x64.'

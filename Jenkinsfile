@@ -18,7 +18,7 @@ pipeline {
     options {
         skipDefaultCheckout()
         disableConcurrentBuilds()
-        timeout(time: 20, unit: 'MINUTES')
+        timeout(time: 45, unit: 'MINUTES')
         buildDiscarder(logRotator(numToKeepStr: '25'))
     }
 
@@ -49,7 +49,8 @@ pipeline {
             }
             post {
                 always {
-                    junit testResults: '.ci/vitest.xml', allowEmptyResults: true
+                    archiveArtifacts artifacts: '.ci/rust-tests.txt,.ci/clippy.json,.ci/lcov.info,.ci/ValAim.exe,.ci/SHA256SUMS.txt',
+                        allowEmptyArchive: true
                 }
             }
         }

@@ -1,13 +1,27 @@
-FROM node:24-alpine AS source
+FROM rust:1.94-slim-trixie AS toolchain
+RUN apt-get update \
+    && apt-get install -y --no-install-recommends gcc-mingw-w64-x86-64 libasound2-dev pkg-config \
+    && rm -rf /var/lib/apt/lists/* \
+    && rustup component add rustfmt clippy llvm-tools-preview \
+    && rustup target add x86_64-pc-windows-gnu \
+    && cargo install --locked cargo-llvm-cov --version 0.6.24
 WORKDIR /app
-COPY package.json package-lock.json ./
-RUN npm ci
-COPY index.html vite.config.js ./
-COPY src/ ./src/
+
+FROM toolchain AS source
+COPY Cargo.toml Cargo.lock ./
+COPY src/*.rs ./src/
+RUN cargo fetch --locked
 
 FROM source AS build
-RUN npm run build
+ENV CARGO_TARGET_X86_64_PC_WINDOWS_GNU_LINKER=x86_64-w64-mingw32-gcc
+ENV CARGO_TARGET_X86_64_PC_WINDOWS_GNU_RUSTFLAGS="-C target-feature=+crt-static"
+RUN cargo build --locked --release --target x86_64-pc-windows-gnu \
+    && mkdir /out \
+    && cp target/x86_64-pc-windows-gnu/release/val-aim.exe /out/ValAim.exe \
+    && cd /out \
+    && sha256sum ValAim.exe > SHA256SUMS.txt
 
-FROM nginxinc/nginx-unprivileged:stable-alpine AS runtime
-COPY --from=build /app/dist/ /usr/share/nginx/html/
-EXPOSE 8080
+FROM scratch AS distribution
+LABEL org.opencontainers.image.title="VAL AIM Windows x64 distribution"
+COPY --from=build /out/ /
+ENTRYPOINT ["/ValAim.exe"]
