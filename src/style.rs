@@ -23,6 +23,7 @@ pub enum Action {
 
 pub struct Ui {
     origin: Vec2,
+    scale: f32,
     mouse: Vec2,
     clicked: bool,
 }
@@ -34,21 +35,27 @@ impl Ui {
             .max(0.01);
         let w = screen_width() / scale;
         let h = screen_height() / scale;
-        let camera = Camera2D::from_display_rect(Rect::new(0.0, 0.0, w, h));
-        set_camera(&camera);
+        set_default_camera();
         Self {
             origin: vec2((w - 1120.0) * 0.5, (h - 700.0) * 0.5),
-            mouse: Vec2::from(mouse_position()) / scale,
+            scale,
+            mouse: Vec2::from(mouse_position()),
             clicked: is_mouse_button_pressed(MouseButton::Left),
         }
     }
 
     fn rect(&self, x: f32, y: f32, w: f32, h: f32) -> Rect {
-        Rect::new(x + self.origin.x, y + self.origin.y, w, h)
+        Rect::new(
+            (x + self.origin.x) * self.scale,
+            (y + self.origin.y) * self.scale,
+            w * self.scale,
+            h * self.scale,
+        )
     }
 
     fn text(&self, label: &str, x: f32, y: f32, size: f32, color: Color) {
-        draw_text(label, x + self.origin.x, y + self.origin.y, size, color);
+        let pixels = self.rect(x, y, 0.0, 0.0);
+        draw_text(label, pixels.x, pixels.y, size * self.scale, color);
     }
 
     fn panel(&self, rect: Rect, fill: Color, stroke: Color) {
@@ -65,12 +72,13 @@ impl Ui {
             (false, false) => (PANEL, BORDER, PALE),
         };
         self.panel(bounds, fill, stroke);
-        let width = measure_text(label, None, 25, 1.0).width;
+        let size = 25.0 * self.scale;
+        let width = measure_text(label, None, size as u16, 1.0).width;
         draw_text(
             label,
             bounds.x + (bounds.w - width) * 0.5,
-            bounds.y + (bounds.h + 14.0) * 0.5,
-            25.0,
+            bounds.y + (bounds.h + 14.0 * self.scale) * 0.5,
+            size,
             text,
         );
         hover && self.clicked
@@ -212,7 +220,12 @@ impl Ui {
         let ratio = ((*value - minimum) / (maximum - minimum)).clamp(0.0, 1.0);
         draw_rectangle(track.x, track.y, track.w, track.h, BORDER);
         draw_rectangle(track.x, track.y, ratio * track.w, track.h, ROSE);
-        draw_circle(track.x + ratio * track.w, track.y + 4., 9., PALE);
+        draw_circle(
+            track.x + ratio * track.w,
+            track.y + track.h * 0.5,
+            9.0 * self.scale,
+            PALE,
+        );
         self.text(&format!("{value:.2}"), 789., y + 45., 24., MUTED);
     }
 

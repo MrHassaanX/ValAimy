@@ -35,11 +35,20 @@ impl Drill {
 
     pub fn description(self) -> &'static str {
         match self {
-            Self::Practice => "Clear three static targets and their replacements.",
-            Self::Flick => "Snap from one small target to the next.",
-            Self::Tracking => "Follow the moving target and keep landing hits.",
+            Self::Practice => "Follow one moving target. Every shot brings a new one.",
+            Self::Flick => "Snap to small moving targets that swap after every shot.",
+            Self::Tracking => "Follow a wide moving target that swaps after every shot.",
             Self::Spray => "Hold fire on the board and watch the impact pattern.",
             Self::Burst => "Land three hits per burst. Reset between bursts.",
+        }
+    }
+
+    fn motion(self) -> Option<(f32, f32)> {
+        match self {
+            Self::Practice => Some((1.22, 1.35)),
+            Self::Flick => Some((0.75, 2.7)),
+            Self::Tracking => Some((2.65, 1.8)),
+            Self::Spray | Self::Burst => None,
         }
     }
 }
@@ -187,6 +196,7 @@ pub struct Target {
     pub center: Vec3,
     pub radius: f32,
     born: f32,
+    reacted: bool,
     anchor: Vec3,
     pub flash: f32,
 }
@@ -250,7 +260,7 @@ impl Session {
             kick: 0.0,
             muzzle: 0.0,
             hit_marker: 0.0,
-            targets: Vec::with_capacity(3),
+            targets: Vec::with_capacity(1),
             impacts: Vec::with_capacity(120),
             result,
             cooldown: 0.0,
@@ -261,16 +271,8 @@ impl Session {
             reaction_count: 0,
             entropy: seed,
         };
-        let count = if session.settings.drill == Drill::Practice {
-            3
-        } else {
-            1
-        };
-        for index in 0..count {
-            let initial = (count == 3).then_some((index as f32 - 1.0) * 2.5);
-            let target = session.make_target(initial);
-            session.targets.push(target);
-        }
+        let target = session.make_target();
+        session.targets.push(target);
         session
     }
 
@@ -282,7 +284,7 @@ impl Session {
         (self.entropy >> 40) as f32 / 16_777_216.0
     }
 
-    fn make_target(&mut self, initial_x: Option<f32>) -> Target {
+    fn make_target(&mut self) -> Target {
         let radius = match self.settings.drill {
             Drill::Practice => 0.55,
             Drill::Flick => 0.42,
@@ -290,32 +292,23 @@ impl Session {
             Drill::Spray => 1.14,
             Drill::Burst => 0.58,
         } * self.settings.target_size;
-        let center = match self.settings.drill {
-            Drill::Spray => vec3(0.0, 1.7, -6.0),
-            Drill::Tracking => vec3(0.0, 2.05, -10.0),
-            _ => {
-                let mut candidate = vec3(
-                    initial_x.unwrap_or((self.sample() - 0.5) * 9.0),
-                    1.35 + self.sample() * 1.5,
-                    -7.0 - self.sample() * 8.0,
-                );
-                for _ in 0..8 {
-                    if self.targets.iter().all(|other| {
-                        (other.center.truncate() - candidate.truncate()).length()
-                            > radius + other.radius + 0.22
-                    }) {
-                        break;
-                    }
-                    candidate.x = (self.sample() - 0.5) * 9.0;
-                    candidate.y = 1.35 + self.sample() * 1.5;
+        let previous = self.targets.first().map(|target| target.center);
+        let center = match (self.settings.drill, previous) {
+            (Drill::Spray, _) => vec3(0.0, 1.7, -6.0),
+            (_, None) => vec3(0.0, 1.7, -9.0),
+            (_, Some(previous)) => {
+                let mut x = (self.sample() - 0.5) * 7.0;
+                if (x - previous.x).abs() < 1.35 {
+                    x = if previous.x >= 0.0 { -2.6 } else { 2.6 };
                 }
-                candidate
+                vec3(x, 1.23 + self.sample() * 1.75, -8.0 - self.sample() * 7.0)
             }
         };
         Target {
             center,
             radius,
             born: self.elapsed,
+            reacted: false,
             anchor: center,
             flash: 0.0,
         }
@@ -362,9 +355,11 @@ impl Session {
         self.cooldown -= delta;
         for target in &mut self.targets {
             target.flash = (target.flash - delta).max(0.0);
-            if self.settings.drill == Drill::Tracking {
-                target.center.x = target.anchor.x + (self.elapsed * 1.55).sin() * 4.1;
-                target.center.y = target.anchor.y + (self.elapsed * 2.1).sin() * 0.64;
+            if let Some((width, speed)) = self.settings.drill.motion() {
+                let age = self.elapsed - target.born;
+                let side = if target.anchor.x > 0.0 { -1.0 } else { 1.0 };
+                target.center.x = target.anchor.x + (age * speed).sin() * width * side;
+                target.center.y = target.anchor.y + (age * speed * 1.4).sin() * width * 0.17;
             }
         }
         if self.reload_left > 0.0 {
@@ -417,6 +412,9 @@ impl Session {
         {
             self.record_hit(index, impact);
         }
+        if self.settings.drill.motion().is_some() {
+            self.replace();
+        }
         self.pitch = (self.pitch + profile.recoil * (1.0 - self.aim * 0.48)).min(1.36);
         self.yaw += (self.sample() - 0.5) * profile.recoil * 0.55;
         self.kick = 1.0;
@@ -428,11 +426,11 @@ impl Session {
         self.result.points += 100;
         self.result.hits += 1;
         self.hit_marker = 0.15;
-        if target.flash == 0.0 && !target.born.is_sign_negative() {
+        if !target.reacted {
             self.reaction_sum += self.elapsed - target.born;
             self.reaction_count += 1;
             self.result.reaction_seconds = Some(self.reaction_sum / self.reaction_count as f32);
-            target.born = -1.0;
+            target.reacted = true;
         }
         target.flash = 0.13;
         match self.settings.drill {
@@ -448,17 +446,17 @@ impl Session {
                     self.burst_hits += 1;
                 }
                 if self.burst_hits == 3 {
-                    self.replace(index);
+                    self.replace();
+                    self.result.points += 50;
                     self.burst_hits = 0;
                 }
             }
-            Drill::Practice | Drill::Flick => self.replace(index),
+            Drill::Practice | Drill::Flick => self.result.points += 50,
         }
     }
 
-    fn replace(&mut self, index: usize) {
-        self.targets[index] = self.make_target(None);
-        self.result.points += 50;
+    fn replace(&mut self) {
+        self.targets[0] = self.make_target();
     }
 }
 
@@ -531,10 +529,7 @@ mod tests {
                 },
                 99,
             );
-            assert_eq!(
-                game.targets.len(),
-                if drill == Drill::Practice { 3 } else { 1 }
-            );
+            assert_eq!(game.targets.len(), 1);
             assert!(
                 game.targets
                     .iter()
@@ -547,7 +542,7 @@ mod tests {
     }
 
     #[test]
-    fn centered_hit_scores_and_replaces_a_static_target() {
+    fn centered_hit_scores_and_replaces_a_moving_target() {
         let mut game = Session::new(
             Settings {
                 drill: Drill::Flick,
@@ -555,13 +550,36 @@ mod tests {
             },
             52,
         );
-        game.targets[0].center = vec3(0.0, 1.7, -8.0);
+        let initial = game.targets[0].center;
         assert!(game.update(&shoot(), 0.016));
         assert_eq!(game.result.hits, 1);
         assert_eq!(game.result.points, 150);
         assert_eq!(game.result.accuracy(), 100.0);
         assert!(game.result.reaction_seconds.is_some());
-        assert_ne!(game.targets[0].center, vec3(0.0, 1.7, -8.0));
+        assert_ne!(game.targets[0].center, initial);
+    }
+
+    #[test]
+    fn moving_drills_replace_the_target_on_misses() {
+        for drill in [Drill::Practice, Drill::Flick, Drill::Tracking] {
+            let mut game = Session::new(
+                Settings {
+                    drill,
+                    ..Default::default()
+                },
+                11,
+            );
+            game.update(&Input::default(), 0.25);
+            assert_ne!(game.targets[0].center, game.targets[0].anchor);
+            let previous = game.targets[0].center;
+            game.pitch = 0.9;
+            assert!(game.update(&shoot(), 0.016));
+            assert_eq!(game.result.hits, 0);
+            assert_eq!(game.result.shots, 1);
+            assert_eq!(game.targets.len(), 1);
+            assert_ne!(game.targets[0].center, previous);
+            assert_eq!(game.targets[0].born, game.elapsed);
+        }
     }
 
     #[test]

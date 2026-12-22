@@ -1,5 +1,6 @@
 def runBuildScript(String name) {
-    withEnv(params.DOCKER_BIN_DIR ? ["PATH+DOCKER=${params.DOCKER_BIN_DIR}"] : []) {
+    def dockerDir = params.DOCKER_BIN_DIR ?: env.VAL_AIM_DOCKER_BIN_DIR ?: ''
+    withEnv(["VAL_AIM_DOCKER_BIN_DIR=${dockerDir}"]) {
         if (isUnix()) {
             sh "sh ci/${name}.sh"
         } else {
@@ -9,7 +10,7 @@ def runBuildScript(String name) {
 }
 
 def isMainBuild() {
-    !env.CHANGE_ID && env.SOURCE_BRANCH in ['main', 'origin/main', 'refs/heads/main']
+    !env.CHANGE_ID && env.SOURCE_BRANCH in ['main', 'origin/main', 'refs/heads/main', 'refs/remotes/origin/main']
 }
 
 pipeline {

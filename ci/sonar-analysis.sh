@@ -2,6 +2,8 @@
 set +x
 set -eu
 
+. ./ci/docker-cli.sh
+
 : "${SONAR_TOKEN:?Bind the Jenkins Secret text credential sonarqube to SONAR_TOKEN}"
 : "${SONAR_HOST_URL:=http://host.docker.internal:9000}"
 export SONAR_HOST_URL

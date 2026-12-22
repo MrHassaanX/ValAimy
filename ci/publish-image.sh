@@ -2,6 +2,8 @@
 set +x
 set -eu
 
+. ./ci/docker-cli.sh
+
 repository=$DOCKER_HUB_REPOSITORY
 repository=${repository:-"$DOCKER_HUB_USER/devopsoee"}
 if ! printf '%s\n' "$repository" |

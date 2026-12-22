@@ -1,4 +1,4 @@
-use crate::game::{Drill, Session, Weapon};
+use crate::game::{Drill, Session};
 use macroquad::camera::Camera;
 use macroquad::prelude::*;
 
@@ -148,7 +148,7 @@ impl Range {
             );
         }
         draw_mesh(&targets);
-        draw_weapon(game, forward, fov);
+        crate::viewmodel::draw(game, forward, fov);
         set_default_camera();
         for (center, label) in &self.labels {
             if (*center - game.position).dot(forward) <= 0.0 {
@@ -242,135 +242,4 @@ fn disk(mesh: &mut Mesh, center: Vec3, radius: f32, color: Color) {
                 .extend([start, start + index, start + index + 1]);
         }
     }
-}
-
-fn draw_weapon(game: &Session, forward: Vec3, fov: f32) {
-    let right = forward.cross(Vec3::Y).normalize();
-    let up = right.cross(forward).normalize();
-    let pitch = game.kick * 0.11 - game.reload_left.min(0.45) * 0.6;
-    let yaw = (1.0 - game.aim) * 0.13;
-    let forward = (forward * yaw.cos() - right * yaw.sin() + up * pitch).normalize();
-    let right = forward.cross(up).normalize();
-    let up = right.cross(forward).normalize();
-    let scale = (fov * 0.5).tan() / (68.0_f32.to_radians() * 0.5).tan();
-    let reload = if game.reload_left > 0.0 {
-        (std::f32::consts::PI * game.reload_left / game.settings.weapon.profile().reload).sin()
-    } else {
-        0.0
-    };
-    let hip_x = if game.settings.weapon == Weapon::Sheriff {
-        0.26
-    } else {
-        0.41
-    };
-    let center = game.position + right * ((hip_x * (1.0 - game.aim) + game.sway()) * scale)
-        - up * ((0.37 - game.aim * 0.22 + reload * 0.58) * scale)
-        + forward * (0.91 - game.kick * 0.075);
-    let axes = [right, up, forward];
-    let mut weapon = mesh();
-    let mut part = |x: f32, y: f32, z: f32, size: Vec3, shade| {
-        add_box(
-            &mut weapon,
-            center + right * (x * scale) + up * (y * scale) + forward * z,
-            vec3(size.x * scale, size.y * scale, size.z),
-            axes,
-            shade,
-        );
-    };
-    let metal = match game.settings.weapon {
-        Weapon::Vandal => color_u8!(107, 85, 74, 255),
-        Weapon::Phantom => color_u8!(79, 92, 105, 255),
-        Weapon::Sheriff => color_u8!(145, 149, 152, 255),
-        Weapon::Guardian => color_u8!(96, 104, 82, 255),
-        Weapon::Operator => color_u8!(101, 103, 93, 255),
-    };
-    let black = color_u8!(43, 46, 47, 255);
-    let grip = color_u8!(84, 66, 49, 255);
-    let arm = color_u8!(43, 57, 67, 255);
-    let is_pistol = game.settings.weapon == Weapon::Sheriff;
-    let length = match game.settings.weapon {
-        Weapon::Sheriff => 0.42,
-        Weapon::Operator => 1.08,
-        Weapon::Phantom => 0.92,
-        Weapon::Guardian => 0.79,
-        Weapon::Vandal => 0.72,
-    };
-    part(0., 0.0, 0.0, vec3(0.16, 0.14, 0.44), metal);
-    part(0., 0.073, 0.18, vec3(0.13, 0.032, length * 0.70), black);
-    part(
-        0.,
-        0.015,
-        length * 0.57,
-        vec3(0.11, 0.11, length * 0.72),
-        metal,
-    );
-    part(
-        0.,
-        0.028,
-        length * 0.91,
-        vec3(0.055, 0.056, length * 0.29),
-        black,
-    );
-    part(0., 0.106, length * 0.8, vec3(0.032, 0.039, 0.04), metal);
-    for x in [-0.054, 0.054] {
-        part(x, 0.108, -0.06, vec3(0.028, 0.046, 0.08), black);
-    }
-    part(0.018, -0.13, -0.04, vec3(0.124, 0.13, 0.15), grip);
-    part(0.037, -0.205, -0.24, vec3(0.17, 0.17, 0.32), arm);
-    if is_pistol {
-        part(0., 0.019, 0.115, vec3(0.184, 0.16, 0.16), black);
-    } else {
-        part(0., -0.019, -0.32, vec3(0.17, 0.133, 0.31), black);
-        part(
-            0.,
-            -0.16 - reload * 0.19,
-            0.15,
-            vec3(0.09, 0.22, 0.13),
-            black,
-        );
-        part(
-            -0.065,
-            -0.088,
-            length * 0.41,
-            vec3(0.137, 0.115, 0.19),
-            grip,
-        );
-        part(-0.105, -0.195, 0.15, vec3(0.15, 0.17, 0.33), arm);
-        for n in 0..6 {
-            part(
-                0.,
-                0.076,
-                0.21 + n as f32 * 0.056,
-                vec3(0.104, 0.028, 0.023),
-                black,
-            );
-        }
-    }
-    if game.settings.weapon == Weapon::Phantom {
-        part(0., 0.034, length, vec3(0.086, 0.09, 0.17), black);
-    }
-    if game.settings.weapon == Weapon::Operator {
-        part(0., 0.12, 0.0, vec3(0.12, 0.045, 0.28), black);
-        for side in [-1., 1.] {
-            part(side * 0.077, 0.186, 0.055, vec3(0.035, 0.142, 0.4), metal);
-            part(0., 0.18 + side * 0.069, 0.055, vec3(0.16, 0.03, 0.4), black);
-        }
-    }
-    if game.muzzle > 0.0 {
-        part(
-            0.,
-            0.034,
-            length + 0.12,
-            vec3(0.095, 0.10, 0.15),
-            color_u8!(255, 203, 113, 255),
-        );
-        part(
-            0.,
-            0.032,
-            length + 0.19,
-            vec3(0.045, 0.04, 0.14),
-            color_u8!(255, 242, 189, 255),
-        );
-    }
-    draw_mesh(&weapon);
 }

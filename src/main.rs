@@ -5,6 +5,7 @@ mod mouse;
 mod progress;
 mod range;
 mod style;
+mod viewmodel;
 
 use game::{Drill, Input, Session, Settings, Weapon};
 use macroquad::{audio, prelude::*};
@@ -18,6 +19,11 @@ enum Screen {
     Play,
     Pause,
     Results,
+}
+
+enum Preview {
+    Menu(String),
+    Range(String, Option<Weapon>),
 }
 
 fn main() {
@@ -49,10 +55,23 @@ fn main() {
         }
         return;
     }
-    let preview = flags
+    let preview_weapon = flags
         .iter()
-        .find_map(|value| value.strip_prefix("--preview="))
-        .map(str::to_owned);
+        .find_map(|value| value.strip_prefix("--preview-weapon="))
+        .and_then(|name| {
+            Weapon::ALL
+                .into_iter()
+                .find(|weapon| weapon.profile().name.eq_ignore_ascii_case(name))
+        });
+    let preview = flags.iter().find_map(|value| {
+        if let Some(path) = value.strip_prefix("--preview-menu=") {
+            Some(Preview::Menu(path.to_owned()))
+        } else {
+            value
+                .strip_prefix("--preview=")
+                .map(|path| Preview::Range(path.to_owned(), preview_weapon))
+        }
+    });
     macroquad::Window::from_config(
         Conf {
             window_title: "VAL AIM - Training Range".to_string(),
@@ -67,21 +86,39 @@ fn main() {
     );
 }
 
-async fn run(preview: Option<String>) {
+async fn run(preview: Option<Preview>) {
     let path = data_path();
     let mut progress = Progress::load(&path);
     let range = Range::new();
     let shot = audio::load_sound_from_bytes(&shot_wav()).await.ok();
     let mut screen = Screen::Menu;
     let mut game = Session::new(progress.settings.clone(), 2026);
+    if let Some(Preview::Range(_, Some(weapon))) = &preview {
+        game = Session::new(
+            Settings {
+                weapon: *weapon,
+                ..progress.settings.clone()
+            },
+            2026,
+        );
+    }
     let mut launch = 0;
     let mut save_failed = false;
     let mut preview_frames = 0;
     loop {
         clear_background(style::BASE);
-        if let Some(path) = &preview {
-            range.draw(&game);
-            style::hud(&game);
+        if let Some(preview) = &preview {
+            let path = match preview {
+                Preview::Menu(path) => {
+                    Ui::begin().menu(&mut progress, false);
+                    path
+                }
+                Preview::Range(path, _) => {
+                    range.draw(&game);
+                    style::hud(&game);
+                    path
+                }
+            };
             preview_frames += 1;
             if preview_frames == 4 {
                 get_screen_data().export_png(path);

@@ -15,7 +15,7 @@ Download **ValAim.exe** from the [latest GitHub release](https://github.com/MrHa
 | R | Reload |
 | Esc | Pause or resume |
 
-Practice replaces static targets as you hit them. Flick presents one target at a time. Tracking moves the target through the range. Spray keeps a board in place and shows your impacts. Burst rewards three hits within a short string. A round lasts 30 seconds.
+Practice, Flick, and Tracking each move one target and replace it after every shot, including misses. Practice moves steadily, Flick uses smaller and quicker targets, and Tracking makes wider passes. Spray shows your impacts on a fixed board. Burst rewards three hits within a short string. A round lasts 30 seconds.
 
 ## Build from source
 
@@ -54,6 +54,8 @@ The local development build writes `target/release/val-aim.exe` on Windows. The 
 4. Create a public Docker Hub repository named `devopsoee` under the credential username. The optional `DOCKER_HUB_REPOSITORY` parameter can target a different existing repository. Run **Build Now**.
 
 The scanner defaults to `http://host.docker.internal:9000` from inside Docker. Set `SONAR_HOST_URL` in the trusted Jenkins agent environment when SonarQube runs elsewhere. Jenkins imports Clippy and LCOV into SonarQube and waits for its quality gate before pushing the exact tested image under `latest` and `build-<number>-<commit>`.
+
+If Jenkins reports `docker: command not found`, open **Build with Parameters** and set `DOCKER_BIN_DIR` to the directory containing `docker.exe`. For Docker Desktop installed for one user, find the directory in that user's PowerShell with `(Get-Command docker.exe).Source`. For recurring builds, set `VAL_AIM_DOCKER_BIN_DIR` on the Jenkins build node. Docker Desktop must be running, and the Jenkins agent account needs access to its Linux engine.
 
 ## Docker and GitHub Actions
 

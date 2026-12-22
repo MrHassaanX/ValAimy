@@ -1,6 +1,12 @@
 #!/bin/sh
 set -eu
 
+. ./ci/docker-cli.sh
+if ! docker version --format '{{.Server.Version}}'; then
+  printf 'Docker CLI was found, but this agent cannot reach the Docker engine. Start Docker Desktop or check the Jenkins agent account permissions.\n' >&2
+  exit 1
+fi
+
 mkdir -p .ci
 scratch=$(mktemp -d)
 docker_scratch=$scratch
