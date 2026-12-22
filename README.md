@@ -55,6 +55,8 @@ The local development build writes `target/release/val-aim.exe` on Windows. The 
 
 The scanner defaults to `http://host.docker.internal:9000` from inside Docker. Set `SONAR_HOST_URL` in the trusted Jenkins agent environment when SonarQube runs elsewhere. Jenkins imports Clippy and LCOV into SonarQube and waits for its quality gate before pushing the exact tested image under `latest` and `build-<number>-<commit>`.
 
+SonarQube Community Build 26.11 and newer require a separate [Rust analyzer](https://github.com/SonarQubeCommunity/sonar-rust). Install it from **Administration → Marketplace**, or put the compatible plugin JAR in the SonarQube server's extensions/plugins directory and restart the server. Jenkins rejects a scan that detects zero source languages.
+
 If Jenkins reports `docker: command not found`, open **Build with Parameters** and set `DOCKER_BIN_DIR` to the directory containing `docker.exe`. For Docker Desktop installed for one user, find the directory in that user's PowerShell with `(Get-Command docker.exe).Source`. For recurring builds, set `VAL_AIM_DOCKER_BIN_DIR` on the Jenkins build node. Docker Desktop must be running, and the Jenkins agent account needs access to its Linux engine.
 
 ## Docker and GitHub Actions

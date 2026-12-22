@@ -4,8 +4,7 @@ set -eu
 
 . ./ci/docker-cli.sh
 
-repository=$DOCKER_HUB_REPOSITORY
-repository=${repository:-"$DOCKER_HUB_USER/devopsoee"}
+repository=${DOCKER_HUB_REPOSITORY:-"$DOCKER_HUB_USER/devopsoee"}
 if ! printf '%s\n' "$repository" |
   grep -Eq '^[a-z0-9][a-z0-9_-]*/[a-z0-9][a-z0-9_-]*$'; then
   echo 'Set DOCKER_HUB_REPOSITORY to namespace/repository.' >&2
